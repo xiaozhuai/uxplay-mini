@@ -81,7 +81,8 @@ def run(binary):
     with tempfile.TemporaryDirectory(prefix='uxplay-mini-auth-') as folder:
         child = subprocess.Popen(
             [binary, '--password', PASSWORD, '--no-audio', '--no-mdns', '--debug',
-             '--keyfile', str(pathlib.Path(folder) / 'pairing.key'), '--run-seconds', '20'],
+             '--keyfile', str(pathlib.Path(folder) / 'pairing.key'),
+             '--run-seconds', '2' if sys.platform == 'win32' else '20'],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
         )
 
@@ -156,7 +157,10 @@ def run(binary):
         finally:
             for client in clients:
                 client.close()
-            child.send_signal(signal.SIGTERM)
+            # Windows SIGTERM is an immediate kill in Python, so let the timed
+            # diagnostic run finish to exercise the normal shutdown path.
+            if sys.platform != 'win32':
+                child.send_signal(signal.SIGTERM)
             try:
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:

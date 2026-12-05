@@ -17,12 +17,14 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 extern "C" {
 #include "raop.h"
 #include "netutils.h"
 }
 #ifdef _WIN32
 #include <winsock2.h>
+#include <windows.h>
 #else
 #include <sys/select.h>
 #endif
@@ -319,7 +321,7 @@ struct Receiver {
 };
 }
 
-int main(int argc, char** argv) {
+int app_main(int argc, char** argv) {
     try {
         const auto options = parse(argc, argv);
         if (options.show_help) { help(); return 0; }
@@ -336,3 +338,32 @@ int main(int argc, char** argv) {
         return 0;
     } catch (const std::exception& e) { log(std::string("Error: ") + e.what()); return 1; }
 }
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** wide_argv) {
+    try {
+        std::vector<std::string> arguments;
+        arguments.reserve(argc);
+        for (int i = 0; i < argc; ++i) {
+            const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide_argv[i], -1,
+                                                 nullptr, 0, nullptr, nullptr);
+            if (size <= 0) throw std::runtime_error("could not decode command-line argument");
+            std::string argument(size_t(size), '\0');
+            if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide_argv[i], -1,
+                                    argument.data(), size, nullptr, nullptr) != size)
+                throw std::runtime_error("could not decode command-line argument");
+            argument.pop_back();
+            arguments.push_back(std::move(argument));
+        }
+        std::vector<char*> argv;
+        argv.reserve(argc);
+        for (auto& argument : arguments) argv.push_back(argument.data());
+        return app_main(argc, argv.data());
+    } catch (const std::exception& e) {
+        log(std::string("Error: ") + e.what());
+        return 1;
+    }
+}
+#else
+int main(int argc, char** argv) { return app_main(argc, argv); }
+#endif
