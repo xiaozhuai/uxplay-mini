@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 # Never let a preset or an IDE install dependencies implicitly.
 set(VCPKG_MANIFEST_INSTALL OFF CACHE BOOL "Dependency installation requires explicit approval")
-project(uxplay_mini VERSION 0.1.3 LANGUAGES C CXX)
+project(uxplay_mini VERSION 0.1.4 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -75,6 +75,7 @@ if(UXPLAY_MINI_WITH_AUDIO)
 endif()
 
 add_executable(uxplay-mini src/main.cpp)
+target_compile_definitions(uxplay-mini PRIVATE UXPLAY_MINI_VERSION="${PROJECT_VERSION}")
 target_link_libraries(uxplay-mini PRIVATE airplay_core rtp audio)
 if(UXPLAY_MINI_WITH_AUDIO)
     target_compile_definitions(uxplay-mini PRIVATE MINI_WITH_AUDIO)
