@@ -5,12 +5,14 @@ import pathlib
 import plistlib
 import queue
 import re
-import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import threading
+
+sys.dont_write_bytecode = True
+from receiver import stop_receiver
 
 PASSWORD = 'mini-test: fixed password'
 
@@ -79,9 +81,10 @@ def challenge(reply):
 def run(binary):
     lines, ports = [], queue.Queue()
     with tempfile.TemporaryDirectory(prefix='uxplay-mini-auth-') as folder:
+        run_seconds = 20
         child = subprocess.Popen(
             [binary, '--password', PASSWORD, '--no-audio', '--no-mdns', '--debug',
-             '--keyfile', str(pathlib.Path(folder) / 'pairing.key'), '--run-seconds', '20'],
+             '--keyfile', str(pathlib.Path(folder) / 'pairing.key'), '--run-seconds', str(run_seconds)],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
         )
 
@@ -156,13 +159,7 @@ def run(binary):
         finally:
             for client in clients:
                 client.close()
-            child.send_signal(signal.SIGTERM)
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
-                raise RuntimeError('receiver did not shut down cleanly')
+            stop_receiver(child, run_seconds)
             reader.join(timeout=1)
         assert child.returncode == 0, ''.join(lines)
         assert PASSWORD not in ''.join(lines), 'password leaked in receiver logs'

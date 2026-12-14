@@ -4,12 +4,14 @@ import pathlib
 import plistlib
 import queue
 import re
-import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import threading
+
+sys.dont_write_bytecode = True
+from receiver import stop_receiver
 
 
 def response(stream):
@@ -37,7 +39,8 @@ def run(binary, audio_enabled, options):
     ports = queue.Queue()
     with tempfile.TemporaryDirectory(prefix="uxplay-mini-test-") as folder:
         sdp = pathlib.Path(folder) / "receiver.sdp"
-        args = [binary, *options, "--no-mdns", "--run-seconds", "15", "--sdp", str(sdp)]
+        run_seconds = 15
+        args = [binary, *options, "--no-mdns", "--run-seconds", str(run_seconds), "--sdp", str(sdp)]
         child = subprocess.Popen(
             args,
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
@@ -114,13 +117,7 @@ def run(binary, audio_enabled, options):
             sys.stderr.write("".join(lines))
             raise
         finally:
-            child.send_signal(signal.SIGTERM)
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
-                raise RuntimeError("receiver did not shut down cleanly")
+            stop_receiver(child, run_seconds)
             reader.join(timeout=1)
         assert child.returncode == 0, "".join(lines)
         assert any("Audio L16 RTP ->" in line for line in lines) == audio_output_enabled

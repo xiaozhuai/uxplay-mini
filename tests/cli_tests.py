@@ -50,7 +50,12 @@ for option, bad_values in {
     for value in [*bad_values, "abc", "1x", "99999999999999999999"]:
         reject([option, value], "number out of range:")
 reject(["--fps", "--help"], "number out of range:")
-for name in ["", "x" * 64, "bad\nname", "bad\rname", "界" * 22]:
+# The Windows CRT passes narrow argv in the active ANSI code page. Pad to
+# exactly 63 bytes even when a character takes fewer than three bytes.
+name = "界" * 21
+name_bytes = name.encode("mbcs", errors="replace") if sys.platform == "win32" else name.encode()
+max_name = name + "x" * (63 - len(name_bytes))
+for name in ["", "x" * 64, "bad\nname", "bad\rname", max_name + "界"]:
     reject(["--name", name], "receiver name must contain 1..63 bytes")
 for device_id in ["", "02:55:58:50:4c", "02:55:58:50:4c:gg", "02-55-58-50-4c-59"]:
     reject(["--device-id", device_id], "invalid device ID")
@@ -75,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix="uxplay-mini-cli-") as folder:
         ["-n", "Short name", "-d"],
         ["--name", "--help"],
         ["--no-audio", "--audio-port", "5000"],
-        ["--name", "界" * 21],
+        ["--name", max_name],
         ["--password", "a"],
         ["--password", "x" * 64],
         ["--password", "spaces and punctuation: !\"\\"],

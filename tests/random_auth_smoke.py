@@ -4,7 +4,6 @@ import pathlib
 import plistlib
 import queue
 import re
-import signal
 import subprocess
 import sys
 import tempfile
@@ -12,14 +11,16 @@ import threading
 
 sys.dont_write_bytecode = True
 from auth_smoke import Client, challenge, digest
+from receiver import stop_receiver
 
 
 def run(binary):
     lines, ports, pins = [], queue.Queue(), queue.Queue()
     with tempfile.TemporaryDirectory(prefix='uxplay-mini-random-auth-') as folder:
+        run_seconds = 25
         child = subprocess.Popen(
             [binary, '--random-password', '--no-audio', '--no-mdns',
-             '--keyfile', str(pathlib.Path(folder) / 'pairing.key'), '--run-seconds', '25'],
+             '--keyfile', str(pathlib.Path(folder) / 'pairing.key'), '--run-seconds', str(run_seconds)],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
         )
 
@@ -106,13 +107,7 @@ def run(binary):
         finally:
             for client in clients:
                 client.close()
-            child.send_signal(signal.SIGTERM)
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
-                raise RuntimeError('receiver did not shut down cleanly')
+            stop_receiver(child, run_seconds)
             reader.join(timeout=1)
         assert child.returncode == 0, ''.join(lines[-100:])
         assert not any('ERROR: AddressSanitizer' in line or 'runtime error:' in line for line in lines), ''.join(lines)
